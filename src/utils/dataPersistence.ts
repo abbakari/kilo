@@ -104,18 +104,19 @@ export class DataPersistenceManager {
     }
   }
 
-  // Get sales budget data
+  // Get sales budget data with localStorage fallback
   static async getSalesBudgetData(): Promise<SavedBudgetData[]> {
-    try {
-      const response = await apiService.getBudgets();
-      if (response.error) {
-        throw new Error(response.error);
-      }
-      return response.data || [];
-    } catch (error) {
-      console.error('Error loading sales budget data via API:', error);
-      return [];
-    }
+    return this.loadDataWithFallback(
+      async () => {
+        const response = await apiService.getBudgets();
+        if (response.error) {
+          throw new Error(response.error);
+        }
+        return response.data || [];
+      },
+      'sales_budget_data_backup',
+      []
+    );
   }
 
   // Save rolling forecast data
@@ -138,24 +139,19 @@ export class DataPersistenceManager {
     }
   }
 
-  // Get rolling forecast data
+  // Get rolling forecast data with localStorage fallback
   static async getRollingForecastData(): Promise<SavedForecastData[]> {
-    try {
-      const response = await apiService.getForecasts();
-      if (response.error) {
-        console.warn('API returned error for rolling forecast data:', response.error);
-        return [];
-      }
-      return Array.isArray(response.data) ? response.data : [];
-    } catch (error) {
-      // Handle fetch failures gracefully - this is expected when backend is not running
-      if (error instanceof Error && error.message.includes('Failed to fetch')) {
-        console.log('Backend not available for rolling forecast data - working in offline mode');
-      } else {
-        console.warn('Error loading rolling forecast data via API:', error);
-      }
-      return [];
-    }
+    return this.loadDataWithFallback(
+      async () => {
+        const response = await apiService.getForecasts();
+        if (response.error) {
+          throw new Error(response.error);
+        }
+        return Array.isArray(response.data) ? response.data : [];
+      },
+      'rolling_forecast_data_backup',
+      []
+    );
   }
 
   // Get data by user (for managers to see salesman data)
@@ -362,25 +358,46 @@ export class DataPersistenceManager {
   }
 
   // Get GIT data for a specific customer and item
-  static async getGitDataForItem(customer: string, item: string) {
+  static getGitDataForItem(customer: string, item: string) {
     try {
-      // This would need to be implemented with a specific API endpoint
-      console.warn('GIT data retrieval for item not implemented for API version');
+      const gitData = localStorage.getItem('git_data');
+      if (gitData) {
+        const allGitData = JSON.parse(gitData);
+        return allGitData.filter((git: any) => 
+          git.customer === customer && git.item === item
+        );
+      }
       return [];
     } catch (error) {
-      console.error('Error getting GIT data for item via API:', error);
+      console.error('Error getting GIT data for item:', error);
       return [];
     }
   }
 
   // Get aggregated GIT quantity and ETA for customer/item combination
-  static async getGitSummaryForItem(customer: string, item: string) {
+  static getGitSummaryForItem(customer: string, item: string) {
     try {
-      // This would need to be implemented with a specific API endpoint
-      console.warn('GIT summary for item not implemented for API version');
-      return { gitQuantity: 0, eta: '', status: 'none', itemCount: 0 };
+      const gitItems = this.getGitDataForItem(customer, item);
+      
+      if (gitItems.length === 0) {
+        return { gitQuantity: 0, eta: '', status: 'none', itemCount: 0 };
+      }
+
+      const totalQuantity = gitItems.reduce((sum: number, item: any) => sum + (item.quantity || 0), 0);
+      const earliestEta = gitItems
+        .filter((item: any) => item.eta)
+        .sort((a: any, b: any) => new Date(a.eta).getTime() - new Date(b.eta).getTime())[0]?.eta;
+      
+      const overallStatus = this.determineOverallGitStatus(gitItems);
+
+      return {
+        gitQuantity: totalQuantity,
+        eta: earliestEta || '',
+        status: overallStatus,
+        itemCount: gitItems.length
+      };
     } catch (error) {
-      console.error('Error calculating GIT summary via API:', error);
+      console.error('Error calculating GIT summary:', error);
       return { gitQuantity: 0, eta: '', status: 'none', itemCount: 0 };
     }
   }
@@ -398,6 +415,41 @@ export class DataPersistenceManager {
     if (statuses.every(status => status === 'arrived')) return 'arrived';
 
     return 'mixed';
+  }
+
+  // Enhanced data loading with fallback to localStorage for data preservation
+  static async loadDataWithFallback<T>(apiCall: () => Promise<T>, localStorageKey: string, defaultValue: T): Promise<T> {
+    try {
+      const apiData = await apiCall();
+      // Save to localStorage as backup
+      localStorage.setItem(localStorageKey, JSON.stringify(apiData));
+      return apiData;
+    } catch (error) {
+      console.warn(`API call failed, falling back to localStorage for ${localStorageKey}:`, error);
+      try {
+        const localData = localStorage.getItem(localStorageKey);
+        if (localData) {
+          return JSON.parse(localData);
+        }
+      } catch (parseError) {
+        console.error('Error parsing localStorage data:', parseError);
+      }
+      return defaultValue;
+    }
+  }
+
+  // Enhanced save with dual persistence (API + localStorage)
+  static async saveDataWithBackup<T>(apiCall: () => Promise<void>, data: T, localStorageKey: string): Promise<void> {
+    try {
+      await apiCall();
+      // Also save to localStorage as backup
+      localStorage.setItem(localStorageKey, JSON.stringify(data));
+      console.log(`Data saved to both API and localStorage backup for ${localStorageKey}`);
+    } catch (error) {
+      console.warn(`API save failed, saving to localStorage only for ${localStorageKey}:`, error);
+      localStorage.setItem(localStorageKey, JSON.stringify(data));
+      throw error; // Re-throw to let caller know API failed
+    }
   }
 }
 

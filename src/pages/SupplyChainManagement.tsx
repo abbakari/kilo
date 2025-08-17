@@ -143,8 +143,10 @@ const SupplyChainManagement: React.FC = () => {
 
   // Load manager-submitted data
   useEffect(() => {
-    const budgetData = DataPersistenceManager.getSalesBudgetData();
-    const forecastData = DataPersistenceManager.getRollingForecastData();
+    const loadData = async () => {
+      try {
+        const budgetData = await DataPersistenceManager.getSalesBudgetData();
+        const forecastData = await DataPersistenceManager.getRollingForecastData();
     
     // Convert to processed submissions format
     const budgetSubmissions = budgetData
@@ -183,35 +185,41 @@ const SupplyChainManagement: React.FC = () => {
         estimatedDelivery: new Date(Date.now() + Math.random() * 10 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
       }));
 
-    // Update processed submissions with new data
-    setProcessedSubmissions(prev => {
-      // Filter out old budget and forecast submissions
-      const updatedExisting = prev.filter(sub => !sub.id.startsWith('budget_') && !sub.id.startsWith('forecast_'))
-        .map(sub => {
-          if (sub.type === 'sales_budget' && !sub.salesUnits) {
-            // Add sales units to existing sales budget submissions
-            return {
-              ...sub,
-              salesUnits: Math.floor(sub.totalValue / 341), // Using average rate
-              itemDetails: {
-                item: sub.id === 'sub_001' ? 'BF GOODRICH TYRE 235/85R16' : 'MICHELIN TYRE 265/65R17',
-                category: 'Tyres',
-                brand: sub.id === 'sub_001' ? 'BF Goodrich' : 'Michelin',
-                rate: sub.id === 'sub_001' ? 341 : 300,
-                salesUnits: Math.floor(sub.totalValue / (sub.id === 'sub_001' ? 341 : 300))
+        // Update processed submissions with new data
+        setProcessedSubmissions(prev => {
+          // Filter out old budget and forecast submissions
+          const updatedExisting = prev.filter(sub => !sub.id.startsWith('budget_') && !sub.id.startsWith('forecast_'))
+            .map(sub => {
+              if (sub.type === 'sales_budget' && !sub.salesUnits) {
+                // Add sales units to existing sales budget submissions
+                return {
+                  ...sub,
+                  salesUnits: Math.floor(sub.totalValue / 341), // Using average rate
+                  itemDetails: {
+                    item: sub.id === 'sub_001' ? 'BF GOODRICH TYRE 235/85R16' : 'MICHELIN TYRE 265/65R17',
+                    category: 'Tyres',
+                    brand: sub.id === 'sub_001' ? 'BF Goodrich' : 'Michelin',
+                    rate: sub.id === 'sub_001' ? 341 : 300,
+                    salesUnits: Math.floor(sub.totalValue / (sub.id === 'sub_001' ? 341 : 300))
+                  }
+                };
               }
-            };
-          }
-          return sub;
-        });
+              return sub;
+            });
 
-      // Merge with new submissions
-      return [
-        ...updatedExisting,
-        ...budgetSubmissions,
-        ...forecastSubmissions
-      ];
-    });
+          // Merge with new submissions
+          return [
+            ...updatedExisting,
+            ...budgetSubmissions,
+            ...forecastSubmissions
+          ];
+        });
+      } catch (error) {
+        console.error('Error loading data in SupplyChainManagement:', error);
+      }
+    };
+    
+    loadData();
   }, []);
 
   const calculateMetrics = (): SupplyChainMetrics => {
@@ -311,11 +319,12 @@ const SupplyChainManagement: React.FC = () => {
           </div>
           <div className="flex gap-3">
             <button
-              onClick={() => {
+              onClick={async () => {
                 console.log('Refreshing data...');
-                // Reload data from persistence manager
-                const budgetData = DataPersistenceManager.getSalesBudgetData();
-                const forecastData = DataPersistenceManager.getRollingForecastData();
+                try {
+                  // Reload data from persistence manager
+                  const budgetData = await DataPersistenceManager.getSalesBudgetData();
+                  const forecastData = await DataPersistenceManager.getRollingForecastData();
 
                 // Convert to processed submissions format
                 const budgetSubmissions = budgetData
@@ -369,7 +378,10 @@ const SupplyChainManagement: React.FC = () => {
                   ...forecastSubmissions
                 ]);
 
-                console.log('Data refreshed successfully');
+                  console.log('Data refreshed successfully');
+                } catch (error) {
+                  console.error('Error refreshing data:', error);
+                }
               }}
               className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
             >

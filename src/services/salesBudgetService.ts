@@ -41,15 +41,24 @@ export interface MonthlyBudget {
 export class SalesBudgetService {
   async getAllBudgets(): Promise<SalesBudgetItem[]> {
     try {
-      const response = await apiService.getBudgets();
-      if (response.data && response.data.results && Array.isArray(response.data.results)) {
-        return response.data.results.map(this.transformBackendToFrontend);
+      const response = await fetch('http://localhost:8000/api/budgets/');
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
       }
-      throw new Error('No budget data received or data is not an array');
+      const data = await response.json();
+      console.log('📊 Raw API response:', data);
+      
+      if (Array.isArray(data)) {
+        return data.map(this.transformBackendToFrontend);
+      } else if (data.results && Array.isArray(data.results)) {
+        return data.results.map(this.transformBackendToFrontend);
+      }
+      
+      console.log('⚠️ No budget data found in API response');
+      return [];
     } catch (error) {
-      console.warn('Failed to fetch budgets from API, using sample data:', error);
-      // Return sample data when API is not available
-      return this.getSampleBudgetData();
+      console.error('❌ Failed to fetch budgets from API:', error);
+      return [];
     }
   }
 

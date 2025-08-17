@@ -45,11 +45,17 @@ const ManagerDataView: React.FC<ManagerDataViewProps> = ({ isOpen, onClose }) =>
     }
   }, [isOpen]);
 
-  const loadData = () => {
-    const budget = DataPersistenceManager.getSalesBudgetData();
-    const forecast = DataPersistenceManager.getRollingForecastData();
-    setBudgetData(budget);
-    setForecastData(forecast);
+  const loadData = async () => {
+    try {
+      const budget = await DataPersistenceManager.getSalesBudgetData();
+      const forecast = await DataPersistenceManager.getRollingForecastData();
+      setBudgetData(budget);
+      setForecastData(forecast);
+    } catch (error) {
+      console.error('Error loading data in ManagerDataView:', error);
+      setBudgetData([]);
+      setForecastData([]);
+    }
   };
 
   // Filter data based on selected filters

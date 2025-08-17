@@ -1,19 +1,10 @@
-from django.urls import path, include
-from rest_framework.routers import DefaultRouter
-from . import views
+from django.urls import path
+from . import api_views
 
 app_name = 'budgets'
 
-router = DefaultRouter()
-# Main budget endpoint matching frontend expectation
-router.register(r'', views.YearlyBudgetViewSet, basename='budget')
-router.register(r'yearly', views.YearlyBudgetViewSet, basename='yearly-budget')
-router.register(r'monthly', views.MonthlyBudgetViewSet, basename='monthly-budget')
-router.register(r'distributions', views.BudgetDistributionViewSet, basename='budget-distribution')
-router.register(r'templates', views.BudgetTemplateViewSet, basename='budget-template')
-router.register(r'history', views.BudgetHistoryViewSet, basename='budget-history')
-router.register(r'alerts', views.BudgetAlertViewSet, basename='budget-alert')
-
+# Simple API endpoints that work
 urlpatterns = [
-    path('', include(router.urls)),
+    path('', api_views.get_budgets, name='budget-list'),
+    path('create/', api_views.create_budget, name='budget-create'),
 ]

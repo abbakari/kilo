@@ -53,10 +53,10 @@ const RollingForecastReport: React.FC<RollingForecastReportProps> = ({ onBack })
   const [exportData, setExportData] = useState<string>('');
 
   useEffect(() => {
-    const loadReportData = () => {
+    const loadReportData = async () => {
       try {
         // Get all rolling forecast data
-        const savedForecastData = DataPersistenceManager.getRollingForecastData();
+        const savedForecastData = await DataPersistenceManager.getRollingForecastData();
         
         // Sample table data for demonstration (you may want to replace this with actual data source)
         const sampleTableData = [

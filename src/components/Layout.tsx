@@ -183,6 +183,14 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
               <Link
                 key={item.name}
                 to={item.href}
+                onClick={(e) => {
+                  try {
+                    console.log(`Navigating to ${item.href}`);
+                  } catch (error) {
+                    console.error('Navigation error:', error);
+                    e.preventDefault();
+                  }
+                }}
                 className={`flex items-center space-x-2 py-4 px-2 border-b-2 font-medium text-sm whitespace-nowrap ${
                   isActive
                     ? 'border-blue-500 text-blue-600'

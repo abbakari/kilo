@@ -33,12 +33,15 @@ import GitDetailsTooltip from '../components/GitDetailsTooltip';
 import ViewOnlyMonthlyDistributionModal from '../components/ViewOnlyMonthlyDistributionModal';
 import FollowBacksButton from '../components/FollowBacksButton';
 import DataPreservationIndicator from '../components/DataPreservationIndicator';
+import DataPersistenceStatus from '../components/DataPersistenceStatus';
+import DataRecoveryButton from '../components/DataRecoveryButton';
 import SetDistributionModal from '../components/SetDistributionModal';
 import AdminStockManagement from '../components/AdminStockManagement';
 import StockSummaryWidget from '../components/StockSummaryWidget';
 import SeasonalDistributionInfo from '../components/SeasonalDistributionInfo';
 import DataPersistenceManager, { SavedBudgetData } from '../utils/dataPersistence';
 import { initializeSampleGitData } from '../utils/sampleGitData';
+import DataLoader from '../utils/dataLoader';
 import { applySeasonalDistribution, convertToMonthlyBudget, SEASONAL_PATTERNS } from '../utils/seasonalDistribution';
 import {
   generateAvailableYears,
@@ -301,104 +304,88 @@ const SalesBudget: React.FC = () => {
       setDataError(null);
 
       const budgets = await salesBudgetService.getAllBudgets();
-      console.log('Loaded budgets from backend:', budgets);
+      console.log('📊 Loaded budgets from backend:', budgets.length, 'items');
 
-      // Transform backend data to handle dynamic years and apply automatic discounts
-      const transformedData: SalesBudgetItem[] = budgets.map(budget => {
-        // Create dynamic yearly data structure
-        const yearlyBudgets: { [year: string]: number } = {};
-        const yearlyActuals: { [year: string]: number } = {};
-        const yearlyValues: { [year: string]: number } = {};
+      if (budgets.length === 0) {
+        console.log('⚠️ No budgets found in backend, using initial data');
+        setOriginalTableData(initialData);
+        setTableData(initialData);
+        return;
+      }
 
-        // Populate from legacy fields if available
-        if (budget.budget_2025 !== undefined) yearlyBudgets['2025'] = budget.budget_2025;
-        if (budget.actual_2025 !== undefined) yearlyActuals['2025'] = budget.actual_2025;
-        if (budget.budget_2026 !== undefined) yearlyBudgets['2026'] = budget.budget_2026;
+      // Transform backend data
+      const transformedData: SalesBudgetItem[] = budgets.map((budget, index) => ({
+        id: budget.id || index + 1,
+        selected: false,
+        customer: budget.customer || 'Unknown Customer',
+        item: budget.item || 'Unknown Item',
+        category: budget.category || 'General',
+        brand: budget.brand || 'Generic',
+        itemCombined: `${budget.item || 'Unknown Item'} (${budget.category || 'General'} - ${budget.brand || 'Generic'})`,
+        yearlyBudgets: { '2025': budget.budget_2025 || 0, '2026': budget.budget_2026 || 0 },
+        yearlyActuals: { '2025': budget.actual_2025 || 0 },
+        yearlyValues: { '2026': (budget.budget_2026 || 0) * (budget.rate || 1) },
+        rate: budget.rate || 100,
+        stock: budget.stock || 0,
+        git: budget.git || 0,
+        discount: budget.discount || 0,
+        monthlyData: Array.isArray(budget.monthly_data) && budget.monthly_data.length > 0 
+          ? budget.monthly_data 
+          : months.map(month => ({
+              month: month.short,
+              budgetValue: 0,
+              actualValue: 0,
+              rate: budget.rate || 100,
+              stock: budget.stock || 0,
+              git: budget.git || 0,
+              discount: 0
+            })),
+        budget2025: budget.budget_2025 || 0,
+        actual2025: budget.actual_2025 || 0,
+        budget2026: budget.budget_2026 || 0,
+        budgetValue2026: (budget.budget_2026 || 0) * (budget.rate || 1)
+      }));
 
-        // Calculate target year budget value with discount
-        const targetYearBudget = yearlyBudgets[selectedTargetYear] || budget.budget_2026 || 0;
-        const baseBudgetValue = targetYearBudget * budget.rate;
-
-        // Apply automatic discount based on category and brand
-        const discountMultiplier = discountService.getCategoryDiscount(budget.category, budget.brand);
-        const discountedBudgetValue = baseBudgetValue * discountMultiplier;
-        const calculatedDiscount = baseBudgetValue - discountedBudgetValue;
-
-        // Use existing discount if higher than calculated, otherwise use calculated
-        const finalDiscount = budget.discount > calculatedDiscount ? budget.discount : calculatedDiscount;
-        const finalBudgetValue = baseBudgetValue - finalDiscount;
-
-        yearlyValues[selectedTargetYear] = finalBudgetValue;
-
-        return {
-          id: budget.id,
-          selected: false,
-          customer: budget.customer,
-          item: budget.item,
-          category: budget.category,
-          brand: budget.brand,
-          itemCombined: budget.itemCombined || `${budget.item} (${budget.category} - ${budget.brand})`,
-          yearlyBudgets,
-          yearlyActuals,
-          yearlyValues,
-          rate: budget.rate,
-          stock: budget.stock,
-          git: budget.git,
-          discount: finalDiscount,
-          monthlyData: budget.monthly_data.length > 0 ? budget.monthly_data : months.map(month => ({
-            month: month.short,
-            budgetValue: 0,
-            actualValue: 0,
-            rate: budget.rate,
-            stock: budget.stock,
-            git: budget.git,
-            discount: 0
-          })),
-          // Legacy compatibility
-          budget2025: budget.budget_2025,
-          actual2025: budget.actual_2025,
-          budget2026: budget.budget_2026,
-          budgetValue2026: finalBudgetValue
-        };
-      });
-
+      console.log('✅ Transformed data:', transformedData.length, 'items');
       setOriginalTableData(transformedData);
       setTableData(transformedData);
 
-      // Save to localStorage for BI integration
-      localStorage.setItem('salesBudgetData', JSON.stringify(transformedData));
-
     } catch (error) {
-      console.error('Failed to load budget data:', error);
+      console.error('❌ Failed to load budget data:', error);
       setDataError('Failed to load budget data from server');
-
-      // Fallback to initialData if available and apply automatic discounts
-      if (initialData.length > 0) {
-        const discountedInitialData = initialData.map(item => {
-          const baseBudgetValue = item.budgetValue2026 || (item.budget2026 * item.rate);
-          const discountMultiplier = discountService.getCategoryDiscount(item.category, item.brand);
-          const discountedBudgetValue = baseBudgetValue * discountMultiplier;
-          const calculatedDiscount = baseBudgetValue - discountedBudgetValue;
-
-          return {
-            ...item,
-            budgetValue2026: discountedBudgetValue,
-            discount: calculatedDiscount
-          };
-        });
-
-        setOriginalTableData(discountedInitialData);
-        setTableData(discountedInitialData);
-      }
+      
+      // Use initial data as fallback
+      console.log('🔄 Using initial data as fallback');
+      setOriginalTableData(initialData);
+      setTableData(initialData);
     } finally {
       setIsLoadingData(false);
     }
   };
 
-  // Load data on component mount
+  // Load data on component mount and ensure data persistence
   useEffect(() => {
-    loadBudgetData();
+    const initializeData = async () => {
+      await loadBudgetData();
+    };
+    
+    initializeData();
   }, []);
+
+  // Merge saved data with loaded backend data
+  useEffect(() => {
+    if (originalTableData.length > 0 && user) {
+      DataLoader.loadAndMergeData({
+        user,
+        dataType: 'budget',
+        backendData: originalTableData,
+        onDataMerged: (mergedData) => {
+          setOriginalTableData(mergedData);
+          console.log('✅ Budget data merged and preserved in table');
+        }
+      });
+    }
+  }, [originalTableData.length, user]);
 
   // Save budget data to localStorage for BI integration
   useEffect(() => {
@@ -475,58 +462,12 @@ const SalesBudget: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
-  // Load saved salesman data for current user
+  // Ensure data persistence on table changes
   useEffect(() => {
-    if (user) {
-      const savedBudgetData = DataPersistenceManager.getSalesBudgetDataByUser(user.name);
-      if (savedBudgetData.length > 0) {
-        console.log('Loading saved budget data for', user.name, ':', savedBudgetData.length, 'items');
-
-        // Merge saved data with original table data
-        const mergedData = [...originalTableData];
-
-        savedBudgetData.forEach(savedItem => {
-          const existingIndex = mergedData.findIndex(item =>
-            item.customer === savedItem.customer && item.item === savedItem.item
-          );
-
-          if (existingIndex >= 0) {
-            // Update existing item with saved data
-            mergedData[existingIndex] = {
-              ...mergedData[existingIndex],
-              budget2026: savedItem.budget2026,
-              budgetValue2026: savedItem.budgetValue2026,
-              discount: savedItem.discount,
-              monthlyData: savedItem.monthlyData
-            };
-          } else {
-            // Add new item from saved data
-            const newItem = {
-              id: Math.max(...mergedData.map(item => item.id)) + 1,
-              selected: false,
-              customer: savedItem.customer,
-              item: savedItem.item,
-              category: savedItem.category,
-              brand: savedItem.brand,
-              itemCombined: `${savedItem.item} (${savedItem.category} - ${savedItem.brand})`,
-              budget2025: savedItem.budget2025,
-              actual2025: savedItem.actual2025,
-              budget2026: savedItem.budget2026,
-              rate: savedItem.rate,
-              stock: savedItem.stock,
-              git: savedItem.git,
-              budgetValue2026: savedItem.budgetValue2026,
-              discount: savedItem.discount,
-              monthlyData: savedItem.monthlyData
-            };
-            mergedData.push(newItem);
-          }
-        });
-
-        setOriginalTableData(mergedData);
-      }
+    if (tableData.length > 0 && user) {
+      DataLoader.ensureDataPersistence('budget', tableData, user);
     }
-  }, [user]);
+  }, [tableData, user]);
 
   // Add event listeners for filter changes
   useEffect(() => {
@@ -1018,68 +959,80 @@ const SalesBudget: React.FC = () => {
 
 
   const handleAddNewItem = async (itemData: NewItemData) => {
-    if (newAdditionType === 'customer') {
-      showNotification(`Customer "${itemData.customerName}" added successfully`, 'success');
-    } else {
-      try {
-        // Create new item in backend
-        const newBudgetData = {
-          customer: selectedCustomer || "New Customer",
-          item: itemData.itemName || "New Item",
-          category: "New Category",
-          brand: "New Brand",
-          budget_2025: 0,
-          actual_2025: 0,
-          budget_2026: 0,
-          rate: itemData.unitPrice || 0,
+    try {
+      // Create new item in backend first
+      const newBudgetData = {
+        customer: itemData.customerName || "New Customer",
+        item: itemData.itemName || "New Item",
+        category: itemData.category || "New Category",
+        brand: itemData.brand || "New Brand",
+        budget_2025: 0,
+        actual_2025: 0,
+        budget_2026: 0,
+        rate: itemData.unitPrice || 100,
+        stock: itemData.stockLevel || 0,
+        git: itemData.gitLevel || 0,
+        discount: 0,
+        monthly_data: months.map(month => ({
+          month: month.short,
+          budgetValue: 0,
+          actualValue: 0,
+          rate: itemData.unitPrice || 100,
           stock: itemData.stockLevel || 0,
           git: itemData.gitLevel || 0,
-          discount: 0,
-          monthly_data: months.map(month => ({
-            month: month.short,
-            budgetValue: 0,
-            actualValue: 0,
-            rate: itemData.unitPrice || 0,
-            stock: itemData.stockLevel || 0,
-            git: itemData.gitLevel || 0,
-            discount: 0
-          }))
-        };
+          discount: 0
+        }))
+      };
 
-        const createdBudget = await salesBudgetService.createBudget(newBudgetData);
+      const createdBudget = await salesBudgetService.createBudget(newBudgetData);
+      console.log('✅ Backend item created:', createdBudget);
 
-        // Transform to component format and apply automatic discount
-        const baseBudgetValue = createdBudget.budgetValue2026 || 0;
-        const discountMultiplier = discountService.getCategoryDiscount(createdBudget.category, createdBudget.brand);
-        const discountedBudgetValue = baseBudgetValue * discountMultiplier;
-        const calculatedDiscount = baseBudgetValue - discountedBudgetValue;
+      // Create new row for table with proper structure
+      const newRow: SalesBudgetItem = {
+        id: createdBudget.id || Math.max(...originalTableData.map(item => item.id)) + 1,
+        selected: false,
+        customer: itemData.customerName || "New Customer",
+        item: itemData.itemName || "New Item",
+        category: itemData.category || "New Category",
+        brand: itemData.brand || "New Brand",
+        itemCombined: `${itemData.itemName} (${itemData.category} - ${itemData.brand})`,
+        yearlyBudgets: { [selectedTargetYear]: 0 },
+        yearlyActuals: { [selectedBaseYear]: 0 },
+        yearlyValues: { [selectedTargetYear]: 0 },
+        budget2025: 0,
+        actual2025: 0,
+        budget2026: 0,
+        rate: itemData.unitPrice || 100,
+        stock: itemData.stockLevel || 0,
+        git: itemData.gitLevel || 0,
+        budgetValue2026: 0,
+        discount: 0,
+        monthlyData: months.map(month => ({
+          month: month.short,
+          budgetValue: 0,
+          actualValue: 0,
+          rate: itemData.unitPrice || 100,
+          stock: itemData.stockLevel || 0,
+          git: itemData.gitLevel || 0,
+          discount: 0
+        }))
+      };
 
-        const newRow: SalesBudgetItem = {
-          id: createdBudget.id,
-          selected: false,
-          customer: createdBudget.customer,
-          item: createdBudget.item,
-          category: createdBudget.category,
-          brand: createdBudget.brand,
-          itemCombined: `${createdBudget.item} (${createdBudget.category} - ${createdBudget.brand})`,
-          budget2025: createdBudget.budget_2025,
-          actual2025: createdBudget.actual_2025,
-          budget2026: createdBudget.budget_2026,
-          rate: createdBudget.rate,
-          stock: createdBudget.stock,
-          git: createdBudget.git,
-          budgetValue2026: discountedBudgetValue,
-          discount: calculatedDiscount,
-          monthlyData: createdBudget.monthly_data
-        };
+      // Add to both original and filtered table data
+      setOriginalTableData(prev => {
+        const updated = [...prev, newRow];
+        console.log('✅ Added to originalTableData, total items:', updated.length);
+        return updated;
+      });
+      
+      // Save to localStorage backup immediately
+      DataLoader.ensureDataPersistence('budget', [...originalTableData, newRow], user);
+      
+      showNotification(`✅ Item "${itemData.itemName}" added permanently to table`, 'success');
 
-        setOriginalTableData(prev => [...prev, newRow]);
-        showNotification(`✅ Item "${itemData.itemName}" added successfully to database`, 'success');
-
-      } catch (error) {
-        console.error('Failed to add new item:', error);
-        showNotification('❌ Failed to add item to database. Please try again.', 'error');
-      }
+    } catch (error) {
+      console.error('❌ Failed to add new item:', error);
+      showNotification('❌ Failed to add item. Please try again.', 'error');
     }
   };
 
@@ -1819,13 +1772,23 @@ const SalesBudget: React.FC = () => {
 
             {/* Data Preservation Status */}
             {user && (
-              <DataPreservationIndicator
-                itemsCount={tableData.length}
-                submittedCount={DataPersistenceManager.getSubmittedSalesBudgetData().filter(item => item.createdBy === user.name).length}
-                preservedCount={DataPersistenceManager.getOriginalSalesBudgetData().filter(item => item.createdBy === user.name).length}
-                dataType="budget"
-                compact={true}
-              />
+              <div className="mb-4">
+                <div className="flex items-center justify-between">
+                  <DataPersistenceStatus
+                    user={user}
+                    dataType="budget"
+                    compact={true}
+                  />
+                  <DataRecoveryButton
+                    user={user}
+                    dataType="budget"
+                    onDataRecovered={(recoveredData) => {
+                      setOriginalTableData(recoveredData);
+                      showNotification(`✅ Recovered ${recoveredData.length} budget items from backup`, 'success');
+                    }}
+                  />
+                </div>
+              </div>
             )}
 
             {/* Stats Grid - Real-time Budget Statistics */}
@@ -1913,20 +1876,17 @@ const SalesBudget: React.FC = () => {
             <div className="relative">
               {tableData.length === 0 ? (
                 <div className="text-center py-8 text-gray-500 border border-gray-300 rounded-lg bg-white">
-                  <p className="text-lg">No data available with current filters</p>
-                  <p className="text-sm">Try adjusting your filter criteria or clear the filters</p>
+                  <p className="text-lg">No data available</p>
+                  <p className="text-sm">Loading data from database...</p>
                   <button
                     onClick={() => {
-                      console.log('Clearing all filters');
-                      setSelectedCustomer('');
-                      setSelectedCategory('');
-                      setSelectedBrand('');
-                      setSelectedItem('');
-                      showNotification('All filters cleared', 'success');
+                      console.log('🔄 Reloading data from backend');
+                      loadBudgetData();
+                      showNotification('Reloading data...', 'success');
                     }}
                     className="mt-4 bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition-colors"
                   >
-                    Clear All Filters
+                    Reload Data
                   </button>
                 </div>
               ) : (
@@ -2458,64 +2418,7 @@ const SalesBudget: React.FC = () => {
         <NewAdditionModal
           isOpen={isNewAdditionModalOpen}
           onClose={() => setIsNewAdditionModalOpen(false)}
-          onAdd={async (data) => {
-            console.log('New addition:', data);
-            
-            // Save to backend first
-            try {
-              const response = await fetch('http://localhost:8000/api/inventory/forecast/create/', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json'
-                },
-                body: JSON.stringify(data)
-              });
-              
-              if (response.ok) {
-                const savedEntry = await response.json();
-                
-                // Create new budget row with the saved data
-                const newRow = {
-                  id: Math.max(...originalTableData.map(item => item.id)) + 1,
-                  selected: false,
-                  customer: data.customer,
-                  item: data.item,
-                  category: 'General',
-                  brand: 'Generic',
-                  itemCombined: `${data.item} (General - Generic)`,
-                  yearlyBudgets: { [selectedTargetYear]: 0 },
-                  yearlyActuals: { [selectedBaseYear]: 0 },
-                  yearlyValues: { [selectedTargetYear]: 0 },
-                  rate: 100,
-                  stock: 0,
-                  git: 0,
-                  discount: 0,
-                  monthlyData: months.map(month => ({
-                    month: month.short,
-                    budgetValue: 0,
-                    actualValue: 0,
-                    rate: 100,
-                    stock: 0,
-                    git: 0,
-                    discount: 0
-                  })),
-                  budget2025: 0,
-                  actual2025: 0,
-                  budget2026: 0,
-                  budgetValue2026: 0
-                };
-                
-                setOriginalTableData(prev => [...prev, newRow]);
-                showNotification(`✅ Customer-item combination added successfully to budget table`, 'success');
-              } else {
-                console.error('❌ Failed to save to backend');
-                showNotification('❌ Failed to save to database, but added to table', 'error');
-              }
-            } catch (error) {
-              console.error('❌ Error saving:', error);
-              showNotification('❌ Error saving to database, but added to table', 'error');
-            }
-          }}
+          onAdd={handleAddNewItem}
         />
 
 

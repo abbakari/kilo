@@ -25,13 +25,23 @@ export interface RollingForecastItem {
 export class RollingForecastService {
   async getAllForecasts(): Promise<RollingForecastItem[]> {
     try {
-      const response = await apiService.getForecasts();
-      if (response.data && response.data.results && Array.isArray(response.data.results)) {
-        return response.data.results.map(this.transformBackendToFrontend);
+      const response = await fetch('http://localhost:8000/api/forecasts/');
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
       }
-      throw new Error('No forecast data received or data is not an array');
+      const data = await response.json();
+      console.log('📊 Raw forecast API response:', data);
+      
+      if (Array.isArray(data)) {
+        return data.map(this.transformBackendToFrontend);
+      } else if (data.results && Array.isArray(data.results)) {
+        return data.results.map(this.transformBackendToFrontend);
+      }
+      
+      console.log('⚠️ No forecast data found in API response');
+      return [];
     } catch (error) {
-      console.warn('Failed to fetch forecasts from API, returning empty array:', error);
+      console.error('❌ Failed to fetch forecasts from API:', error);
       return [];
     }
   }

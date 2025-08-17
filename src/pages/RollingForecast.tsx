@@ -15,9 +15,12 @@ import SalesmanStockManagement from '../components/SalesmanStockManagement';
 import ManagerStockManagement from '../components/ManagerStockManagement';
 import ManagerRollingForecastInterface from '../components/ManagerRollingForecastInterface';
 import DataPreservationIndicator from '../components/DataPreservationIndicator';
+import DataPersistenceStatus from '../components/DataPersistenceStatus';
+import DataRecoveryButton from '../components/DataRecoveryButton';
 import RollingForecastReport from '../components/RollingForecastReport';
 import DataPersistenceManager, { SavedForecastData } from '../utils/dataPersistence';
 import { initializeSampleGitData } from '../utils/sampleGitData';
+import DataLoader from '../utils/dataLoader';
 import { applySeasonalDistribution, convertToMonthlyBudget } from '../utils/seasonalDistribution';
 import SeasonalDistributionInfo from '../components/SeasonalDistributionInfo';
 import {
@@ -180,60 +183,44 @@ const RollingForecast: React.FC = () => {
     }
   };
 
-  // Load data on component mount
+  // Load data on component mount and ensure data persistence
   useEffect(() => {
-    loadForecastData();
+    const initializeData = async () => {
+      await loadForecastData();
+    };
+    
+    initializeData();
   }, []);
 
-  // Load saved forecast data for current user
+  // Merge saved data with loaded backend data
   useEffect(() => {
-    const loadSavedForecastData = async () => {
-      if (user) {
-        try {
-          const savedForecastData = await DataPersistenceManager.getRollingForecastDataByUser(user.name);
-          if (savedForecastData && savedForecastData.length > 0) {
-            console.log('Loading saved forecast data for', user.name, ':', savedForecastData.length, 'items');
-
-            // Update monthly forecast data from saved data
-            const updatedMonthlyData: {[key: string]: {[month: string]: number}} = {};
-
-            savedForecastData.forEach(savedItem => {
-              const matchingRow = tableData.find(row =>
-                row?.customer === savedItem?.customer && row?.item === savedItem?.item
-              );
-
-              if (matchingRow && savedItem?.forecastData) {
-                updatedMonthlyData[matchingRow.id] = savedItem.forecastData;
-              }
-            });
-
-            setMonthlyForecastData(updatedMonthlyData);
-
-            // Update table data with forecast totals
-            setTableData(prevData =>
-              prevData.map(row => {
-                const rowData = updatedMonthlyData[row.id];
-                if (rowData) {
-                  const forecastTotal = Object.values(rowData).reduce((sum, value) => sum + (value || 0), 0);
-                  return { ...row, forecast: forecastTotal };
-                }
-                return row;
-              })
-            );
-          }
-        } catch (error) {
-          // Handle API failures gracefully - this is expected when backend is not running
-          if (error instanceof Error && error.message.includes('Failed to fetch')) {
-            console.log('Backend not available - forecast data will be managed locally');
-          } else {
-            console.warn('Error loading saved forecast data:', error);
-          }
+    if (tableData.length > 0 && user) {
+      DataLoader.loadAndMergeData({
+        user,
+        dataType: 'forecast',
+        backendData: tableData,
+        onDataMerged: (mergedData) => {
+          setTableData(mergedData);
+          // Update monthly forecast data from merged data
+          const updatedMonthlyData: {[key: string]: {[month: string]: number}} = {};
+          mergedData.forEach(row => {
+            if (row.savedForecastData) {
+              updatedMonthlyData[row.id] = row.savedForecastData;
+            }
+          });
+          setMonthlyForecastData(updatedMonthlyData);
+          console.log('✅ Forecast data merged and preserved in table');
         }
-      }
-    };
+      });
+    }
+  }, [tableData.length, user]);
 
-    loadSavedForecastData();
-  }, [user, tableData]);
+  // Ensure data persistence on table changes
+  useEffect(() => {
+    if (tableData.length > 0 && user) {
+      DataLoader.ensureDataPersistence('forecast', tableData, user);
+    }
+  }, [tableData, user]);
 
   // Load global stock data set by admin
   const loadGlobalStockData = () => {
@@ -432,7 +419,10 @@ const RollingForecast: React.FC = () => {
         // 2. Comparison with actual results
         // 3. Historical analysis and reporting
         // 4. Backup in case resubmission is needed
-        console.log('Monthly forecast data maintained in table for continued use');
+        console.log('✅ Monthly forecast data maintained in table for continued use');
+        
+        // Ensure data persistence after submission
+        DataLoader.ensureDataPersistence('forecast', tableData, user);
 
       } catch (error) {
         console.error('Submission error:', error);
@@ -830,13 +820,14 @@ const RollingForecast: React.FC = () => {
 
   const safeTableDataForFilter = Array.isArray(tableData) ? tableData : [];
   const filteredData = safeTableDataForFilter.filter((item: any) => {
-    return (!selectedCustomer || item?.customer?.includes(selectedCustomer)) &&
+    if (!item) return false;
+    return (!selectedCustomer || (item.customer && item.customer.includes(selectedCustomer))) &&
            (!selectedCategory || categories.includes(selectedCategory)) &&
            (!selectedBrand || brands.includes(selectedBrand)) &&
-           (!selectedItem || item?.item?.includes(selectedItem));
+           (!selectedItem || (item.item && item.item.includes(selectedItem)));
   });
 
-  const sortedData = [...filteredData].sort((a, b) => {
+  const sortedData = filteredData.length > 0 ? [...filteredData].sort((a, b) => {
     if (!sortField) return 0;
     
     const aValue = a[sortField as keyof typeof a];
@@ -853,7 +844,7 @@ const RollingForecast: React.FC = () => {
     }
     
     return 0;
-  });
+  }) : [];
 
   // Manager view - show different interface
   if (user?.role === 'manager') {
@@ -1122,16 +1113,16 @@ const RollingForecast: React.FC = () => {
                       <div className="mt-3 pt-3 border-t border-gray-100">
                         <div className="text-xs text-gray-600 mb-2">Monthly Budget Summary:</div>
                         <div className="grid grid-cols-3 gap-1 text-xs">
-                          {budget.monthlyData.slice(0, 3).map((month, idx) => (
+                          {(budget.monthlyData || []).slice(0, 3).map((month, idx) => (
                             <div key={idx} className="text-center">
                               <div className="font-medium">{month.month}</div>
                               <div className="text-gray-600">${(month.budgetValue * month.rate / 1000).toFixed(0)}k</div>
                             </div>
                           ))}
                         </div>
-                        {budget.monthlyData.length > 3 && (
+                        {(budget.monthlyData || []).length > 3 && (
                           <div className="text-xs text-gray-500 text-center mt-1">
-                            +{budget.monthlyData.length - 3} more months
+                            +{(budget.monthlyData || []).length - 3} more months
                           </div>
                         )}
                       </div>
@@ -1319,12 +1310,29 @@ const RollingForecast: React.FC = () => {
           {/* Data Preservation Status */}
         {user && (
           <div className="mb-6">
-            <DataPreservationIndicator
-              itemsCount={tableData.length}
-              dataType="forecast"
-              compact={true}
-              user={user}
-            />
+            <div className="flex items-center justify-between">
+              <DataPersistenceStatus
+                user={user}
+                dataType="forecast"
+                compact={true}
+              />
+              <DataRecoveryButton
+                user={user}
+                dataType="forecast"
+                onDataRecovered={(recoveredData) => {
+                  setTableData(recoveredData);
+                  // Also update monthly forecast data if available
+                  const updatedMonthlyData: {[key: string]: {[month: string]: number}} = {};
+                  recoveredData.forEach(row => {
+                    if (row.savedForecastData) {
+                      updatedMonthlyData[row.id] = row.savedForecastData;
+                    }
+                  });
+                  setMonthlyForecastData(updatedMonthlyData);
+                  console.log(`✅ Recovered ${recoveredData.length} forecast items from backup`);
+                }}
+              />
+            </div>
           </div>
         )}
 
@@ -1906,7 +1914,16 @@ const RollingForecast: React.FC = () => {
           {/* Empty State */}
           {sortedData.length === 0 && (
             <div className="text-center py-12">
-              <div className="text-gray-500 text-sm">No data found matching your filters</div>
+              <div className="text-gray-500 text-sm">No data available</div>
+              <button
+                onClick={() => {
+                  console.log('🔄 Reloading forecast data from backend');
+                  loadForecastData();
+                }}
+                className="mt-4 bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition-colors"
+              >
+                Reload Data
+              </button>
             </div>
           )}
         </div>
@@ -1947,10 +1964,10 @@ const RollingForecast: React.FC = () => {
         isOpen={isNewAdditionModalOpen}
         onClose={() => setIsNewAdditionModalOpen(false)}
         onAdd={async (data) => {
-          console.log('New addition:', data);
-          
-          // Save to backend first
           try {
+            console.log('🔄 Adding new forecast item:', data);
+            
+            // Save to backend first
             const response = await fetch('http://localhost:8000/api/inventory/forecast/create/', {
               method: 'POST',
               headers: {
@@ -1959,34 +1976,11 @@ const RollingForecast: React.FC = () => {
               body: JSON.stringify(data)
             });
             
-            if (response.ok) {
-              const savedEntry = await response.json();
-              // Add new row to table data with backend ID
-              setTableData(prev => [...prev, savedEntry]);
-              console.log('✅ Forecast entry saved to database');
-            } else {
-              console.error('❌ Failed to save forecast entry');
-              // Still add to frontend as fallback
-              const newRow = {
-                id: `temp_${Date.now()}`,
-                customer: data.customer,
-                item: data.item,
-                bud25: 0,
-                ytd25: 0,
-                forecast: 0,
-                stock: 0,
-                git: 0,
-                eta: ''
-              };
-              setTableData(prev => [...prev, newRow]);
-            }
-          } catch (error) {
-            console.error('❌ Error saving forecast entry:', error);
-            // Fallback to frontend-only
+            // Create new row for table
             const newRow = {
-              id: `temp_${Date.now()}`,
-              customer: data.customer,
-              item: data.item,
+              id: response.ok ? (await response.json()).id : `temp_${Date.now()}`,
+              customer: data.customerName || data.customer,
+              item: data.itemName || data.item,
               bud25: 0,
               ytd25: 0,
               forecast: 0,
@@ -1994,7 +1988,21 @@ const RollingForecast: React.FC = () => {
               git: 0,
               eta: ''
             };
-            setTableData(prev => [...prev, newRow]);
+            
+            // Add to table data permanently
+            setTableData(prev => {
+              const updated = [...prev, newRow];
+              console.log('✅ Added to tableData, total items:', updated.length);
+              return updated;
+            });
+            
+            // Save to localStorage backup immediately
+            DataLoader.ensureDataPersistence('forecast', [...tableData, newRow], user);
+            
+            console.log('✅ Forecast item added permanently to table');
+            
+          } catch (error) {
+            console.error('❌ Error adding forecast item:', error);
           }
         }}
       />
