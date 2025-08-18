@@ -1,4 +1,5 @@
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from django.http import JsonResponse
 from decimal import Decimal
@@ -10,6 +11,7 @@ from apps.users.models import User
 logger = logging.getLogger(__name__)
 
 @api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def get_forecasts(request):
     """Get all forecasts with proper JSON serialization"""
     try:
@@ -40,17 +42,15 @@ def get_forecasts(request):
         return JsonResponse({'error': str(e)}, status=500)
 
 @api_view(['POST'])
+@permission_classes([IsAuthenticated])
 def create_forecast(request):
     """Create a new forecast"""
     try:
         data = request.data
         logger.info(f"Creating forecast with data: {data}")
         
-        # Get or create user
-        user, created = User.objects.get_or_create(
-            email='test@example.com',
-            defaults={'name': 'Test User', 'role': 'salesman'}
-        )
+        # Use authenticated user
+        user = request.user
         
         # Get or create customer and item first
         from .models import Customer, Item
