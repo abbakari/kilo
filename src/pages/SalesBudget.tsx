@@ -465,8 +465,36 @@ const SalesBudget: React.FC = () => {
               Add New Item
             </button>
             <button
-              onClick={loadBudgetData}
+              onClick={() => setIsExportModalOpen(true)}
               className="flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700"
+            >
+              <DownloadIcon className="w-4 h-4" />
+              Export
+            </button>
+            <button
+              onClick={() => setIsYearlyBudgetModalOpen(true)}
+              className="flex items-center gap-2 bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700"
+            >
+              <Calendar className="w-4 h-4" />
+              Yearly Budget
+            </button>
+            <button
+              onClick={() => setIsDiscountManagementModalOpen(true)}
+              className="flex items-center gap-2 bg-orange-600 text-white px-4 py-2 rounded-lg hover:bg-orange-700"
+            >
+              <Percent className="w-4 h-4" />
+              Discounts
+            </button>
+            <button
+              onClick={() => setIsManagerDashboardOpen(true)}
+              className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700"
+            >
+              <Users className="w-4 h-4" />
+              Manager View
+            </button>
+            <button
+              onClick={loadBudgetData}
+              className="flex items-center gap-2 bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700"
             >
               <Package className="w-4 h-4" />
               Refresh Data
@@ -567,6 +595,7 @@ const SalesBudget: React.FC = () => {
                     <th className="text-right p-4 font-semibold text-gray-900">Stock</th>
                     <th className="text-right p-4 font-semibold text-gray-900">GIT</th>
                     <th className="text-right p-4 font-semibold text-gray-900">Discount</th>
+                    <th className="text-center p-4 font-semibold text-gray-900">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -601,6 +630,37 @@ const SalesBudget: React.FC = () => {
                           className="w-20 text-right border rounded px-2 py-1"
                         />
                       </td>
+                      <td className="p-4 text-center">
+                        <div className="flex items-center justify-center gap-2">
+                          <button
+                            onClick={() => {
+                              setSelectedRowForViewOnly(item);
+                              setIsViewOnlyModalOpen(true);
+                            }}
+                            className="text-blue-600 hover:text-blue-800"
+                            title="View Monthly Distribution"
+                          >
+                            <PieChart className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => {
+                              setSelectedStockItem(item);
+                              setIsStockManagementModalOpen(true);
+                            }}
+                            className="text-green-600 hover:text-green-800"
+                            title="Stock Management"
+                          >
+                            <Truck className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => setIsSetDistributionModalOpen(true)}
+                            className="text-purple-600 hover:text-purple-800"
+                            title="Set Distribution"
+                          >
+                            <Calendar className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -609,7 +669,183 @@ const SalesBudget: React.FC = () => {
           </div>
         )}
 
+        {/* Submission for Approval Button */}
+        {filteredData.length > 0 && (
+          <div className="mt-6 flex justify-center">
+            <button
+              onClick={async () => {
+                try {
+                  setIsSubmittingForApproval(true);
+                  await submitForApproval({
+                    type: 'sales_budget',
+                    data: filteredData,
+                    submittedBy: user?.id || 'unknown',
+                    submittedAt: new Date().toISOString()
+                  });
+                  setNotification({
+                    message: 'Sales budget submitted for approval successfully!',
+                    type: 'success'
+                  });
+                } catch (error) {
+                  setNotification({
+                    message: 'Failed to submit for approval. Please try again.',
+                    type: 'error'
+                  });
+                } finally {
+                  setIsSubmittingForApproval(false);
+                }
+              }}
+              disabled={isSubmittingForApproval}
+              className="flex items-center gap-2 bg-green-600 text-white px-6 py-3 rounded-lg hover:bg-green-700 disabled:bg-gray-400"
+            >
+              <Send className="w-5 h-5" />
+              {isSubmittingForApproval ? 'Submitting...' : 'Submit for Approval'}
+            </button>
+          </div>
+        )}
+
         {/* Modals */}
+        {isExportModalOpen && (
+          <ExportModal
+            isOpen={isExportModalOpen}
+            onClose={() => setIsExportModalOpen(false)}
+            data={filteredData}
+            filename="sales_budget"
+            title="Export Sales Budget"
+          />
+        )}
+
+        {isYearlyBudgetModalOpen && (
+          <YearlyBudgetModal
+            isOpen={isYearlyBudgetModalOpen}
+            onClose={() => setIsYearlyBudgetModalOpen(false)}
+            onSubmit={async (yearlyData) => {
+              try {
+                await addYearlyBudget(yearlyData);
+                setNotification({ message: 'Yearly budget saved successfully!', type: 'success' });
+              } catch (error) {
+                setNotification({ message: 'Failed to save yearly budget.', type: 'error' });
+              }
+            }}
+          />
+        )}
+
+        {isDiscountManagementModalOpen && (
+          <DiscountManagementModal
+            isOpen={isDiscountManagementModalOpen}
+            onClose={() => setIsDiscountManagementModalOpen(false)}
+            onSave={async (discounts) => {
+              try {
+                // Apply discounts to selected items
+                const updatedData = filteredData.map(item => ({
+                  ...item,
+                  discount: discounts[item.id] || item.discount
+                }));
+                // Save to API
+                for (const item of updatedData) {
+                  await updateItemInAPI(item);
+                }
+                setNotification({ message: 'Discounts applied successfully!', type: 'success' });
+              } catch (error) {
+                setNotification({ message: 'Failed to apply discounts.', type: 'error' });
+              }
+            }}
+            currentDiscounts={filteredData.reduce((acc, item) => {
+              acc[item.id] = item.discount || 0;
+              return acc;
+            }, {} as {[key: number]: number})}
+          />
+        )}
+
+        {isManagerDashboardOpen && (
+          <ManagerDashboard
+            isOpen={isManagerDashboardOpen}
+            onClose={() => setIsManagerDashboardOpen(false)}
+            budgetData={filteredData}
+          />
+        )}
+
+        {isStockManagementModalOpen && selectedStockItem && (
+          user?.role === 'salesman' ? (
+            <SalesmanStockManagement
+              isOpen={isStockManagementModalOpen}
+              onClose={() => {
+                setIsStockManagementModalOpen(false);
+                setSelectedStockItem(null);
+              }}
+              itemData={selectedStockItem}
+            />
+          ) : user?.role === 'manager' ? (
+            <ManagerStockManagement
+              isOpen={isStockManagementModalOpen}
+              onClose={() => {
+                setIsStockManagementModalOpen(false);
+                setSelectedStockItem(null);
+              }}
+              itemData={selectedStockItem}
+            />
+          ) : (
+            <AdminStockManagement
+              isOpen={isStockManagementModalOpen}
+              onClose={() => {
+                setIsStockManagementModalOpen(false);
+                setSelectedStockItem(null);
+              }}
+              itemData={selectedStockItem}
+            />
+          )
+        )}
+
+        {isViewOnlyModalOpen && selectedRowForViewOnly && (
+          <ViewOnlyMonthlyDistributionModal
+            isOpen={isViewOnlyModalOpen}
+            onClose={() => setIsViewOnlyModalOpen(false)}
+            rowData={selectedRowForViewOnly}
+            viewType="sales_budget"
+          />
+        )}
+
+        {isSetDistributionModalOpen && (
+          <SetDistributionModal
+            isOpen={isSetDistributionModalOpen}
+            onClose={() => setIsSetDistributionModalOpen(false)}
+            onSave={async (distributionData) => {
+              try {
+                // Apply seasonal distribution to items
+                const updatedItems = filteredData.map(item => {
+                  const newMonthlyData = applySeasonalDistribution(
+                    item.yearlyBudgets[selectedTargetYear] || 0,
+                    distributionData.pattern,
+                    distributionData.growthRate || 0
+                  );
+                  return { ...item, monthlyData: newMonthlyData };
+                });
+
+                // Save updated items
+                for (const item of updatedItems) {
+                  await updateItemInAPI(item);
+                }
+
+                setNotification({ message: 'Distribution applied successfully!', type: 'success' });
+              } catch (error) {
+                setNotification({ message: 'Failed to apply distribution.', type: 'error' });
+              }
+            }}
+          />
+        )}
+
+        {isCustomerForecastModalOpen && selectedCustomerForBreakdown && (
+          <CustomerForecastModal
+            isOpen={isCustomerForecastModalOpen}
+            onClose={() => {
+              setIsCustomerForecastModalOpen(false);
+              setSelectedCustomerForBreakdown('');
+            }}
+            customerName={selectedCustomerForBreakdown}
+            forecastData={filteredData.filter(item => item.customer === selectedCustomerForBreakdown)}
+          />
+        )}
+
         {isNewAdditionModalOpen && (
           <NewAdditionModal
             isOpen={isNewAdditionModalOpen}
