@@ -3,8 +3,9 @@ from . import api_views
 
 app_name = 'budgets'
 
-# Simple API endpoints that work
+# Complete CRUD API endpoints
 urlpatterns = [
     path('', api_views.get_budgets, name='budget-list'),
     path('create/', api_views.create_budget, name='budget-create'),
+    path('<int:pk>/', api_views.budget_detail, name='budget-detail'),
 ]

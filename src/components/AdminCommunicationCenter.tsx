@@ -266,12 +266,29 @@ const AdminCommunicationCenter: React.FC<AdminCommunicationCenterProps> = ({ isO
     setActiveTab('compose');
   };
 
-  const markAsRead = (messageId: string) => {
-    const updatedMessages = messages.map(msg => 
-      msg.id === messageId ? { ...msg, isRead: true } : msg
-    );
-    setMessages(updatedMessages);
-    localStorage.setItem('admin_communication_messages', JSON.stringify(updatedMessages));
+  const markAsRead = async (messageId: string) => {
+    try {
+      const token = localStorage.getItem('token');
+      if (!token) return;
+
+      const response = await fetch(`http://localhost:8000/api/notifications/messages/${messageId}/`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ is_read: true })
+      });
+
+      if (response.ok) {
+        const updatedMessages = messages.map(msg =>
+          msg.id === messageId ? { ...msg, isRead: true } : msg
+        );
+        setMessages(updatedMessages);
+      }
+    } catch (error) {
+      console.error('Error marking message as read:', error);
+    }
   };
 
   const getPriorityColor = (priority: string) => {
