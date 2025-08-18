@@ -66,6 +66,7 @@ def get_budgets(request):
         return JsonResponse({'error': str(e)}, status=500)
 
 @api_view(['POST'])
+@permission_classes([IsAuthenticated])
 def create_budget(request):
     """Create a new budget with proper JSON handling"""
     try:
