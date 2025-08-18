@@ -170,16 +170,28 @@ const UserCommunicationCenter: React.FC<UserCommunicationCenterProps> = ({ isOpe
     setActiveTab('compose');
   };
 
-  const markAsRead = (messageId: string) => {
-    const existingMessages = JSON.parse(localStorage.getItem('admin_communication_messages') || '[]');
-    const updatedMessages = existingMessages.map((msg: CommunicationMessage) => 
-      msg.id === messageId ? { ...msg, isRead: true } : msg
-    );
-    localStorage.setItem('admin_communication_messages', JSON.stringify(updatedMessages));
-    
-    setMessages(prev => prev.map(msg => 
-      msg.id === messageId ? { ...msg, isRead: true } : msg
-    ));
+  const markAsRead = async (messageId: string) => {
+    try {
+      const token = localStorage.getItem('token');
+      if (!token) return;
+
+      const response = await fetch(`http://localhost:8000/api/notifications/messages/${messageId}/`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ is_read: true })
+      });
+
+      if (response.ok) {
+        setMessages(prev => prev.map(msg =>
+          msg.id === messageId ? { ...msg, isRead: true } : msg
+        ));
+      }
+    } catch (error) {
+      console.error('Error marking message as read:', error);
+    }
   };
 
   const inboxMessages = messages.filter(msg => msg.toUserId === user?.id);
