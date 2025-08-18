@@ -111,3 +111,59 @@ def create_forecast(request):
     except Exception as e:
         logger.error(f"Error creating forecast: {str(e)}")
         return JsonResponse({'error': str(e)}, status=500)
+
+@api_view(['GET', 'PUT', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def forecast_detail(request, pk):
+    """Get, update, or delete a specific forecast"""
+    try:
+        forecast = CustomerItemForecast.objects.get(pk=pk)
+    except CustomerItemForecast.DoesNotExist:
+        return JsonResponse({'error': 'Forecast not found'}, status=404)
+
+    if request.method == 'GET':
+        forecast_data = {
+            'id': str(forecast.id),
+            'customer': forecast.customer.name,
+            'item': forecast.item.name,
+            'bud25': 0,
+            'ytd25': 0,
+            'forecast': forecast.yearly_total,
+            'stock': 0,
+            'git': 0,
+            'eta': '',
+            'created_at': forecast.created_at.isoformat() if forecast.created_at else None,
+            'updated_at': forecast.updated_at.isoformat() if forecast.updated_at else None
+        }
+        return JsonResponse(forecast_data)
+
+    elif request.method == 'PUT':
+        data = request.data
+        logger.info(f"Updating forecast {pk} with data: {data}")
+
+        # Update forecast fields
+        forecast.yearly_total = int(data.get('forecast', forecast.yearly_total))
+        forecast.yearly_budget_impact = Decimal(str(data.get('forecast', forecast.yearly_total))) * Decimal('100')
+        forecast.save()
+
+        response_data = {
+            'id': str(forecast.id),
+            'customer': forecast.customer.name,
+            'item': forecast.item.name,
+            'bud25': 0,
+            'ytd25': 0,
+            'forecast': forecast.yearly_total,
+            'stock': 0,
+            'git': 0,
+            'eta': ''
+        }
+
+        return JsonResponse(response_data)
+
+    elif request.method == 'DELETE':
+        forecast.delete()
+        return JsonResponse({'message': 'Forecast deleted successfully'}, status=204)
+
+    except Exception as e:
+        logger.error(f"Error in forecast_detail: {str(e)}")
+        return JsonResponse({'error': str(e)}, status=500)
