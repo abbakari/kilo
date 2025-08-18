@@ -18,6 +18,7 @@ def decimal_default(obj):
     raise TypeError
 
 @api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def get_budgets(request):
     """Get all budgets with proper JSON serialization"""
     try:
