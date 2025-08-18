@@ -84,12 +84,14 @@ export interface SavedBudgetData {
 }
 
 export class DataPersistenceManager {
-  // Save sales budget data
+  // Save sales budget data to API only
   static async saveSalesBudgetData(data: SavedBudgetData[]): Promise<void> {
     try {
+      console.log('💾 Saving sales budget data to API only (no localStorage fallback):', data.length, 'items');
+
       // For each item, either create or update via API
       for (const item of data) {
-        if (item.id) {
+        if (item.id && item.id !== 'new') {
           // Update existing item
           await apiService.updateBudget(item.id as any, item);
         } else {
@@ -97,7 +99,7 @@ export class DataPersistenceManager {
           await apiService.createBudget(item);
         }
       }
-      console.log('Sales budget data saved successfully via API:', data.length, 'items');
+      console.log('✅ Sales budget data saved successfully via API:', data.length, 'items');
     } catch (error) {
       console.error('Error saving sales budget data via API:', error);
       throw error;
