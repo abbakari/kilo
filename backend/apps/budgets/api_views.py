@@ -73,11 +73,8 @@ def create_budget(request):
         data = request.data
         logger.info(f"Creating budget with data: {data}")
         
-        # Get or create user (for testing)
-        user, created = User.objects.get_or_create(
-            email='test@example.com',
-            defaults={'name': 'Test User', 'role': 'salesman'}
-        )
+        # Use authenticated user
+        user = request.user
         
         # Create budget with safe defaults
         budget = YearlyBudget.objects.create(
