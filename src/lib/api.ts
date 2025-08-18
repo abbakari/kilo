@@ -24,10 +24,13 @@ class ApiService {
     // Get JWT token from localStorage
     const token = localStorage.getItem('access_token');
 
+    // For development/demo purposes, use a dummy token if none exists
+    const authToken = token || 'demo-token-for-development';
+
     const defaultOptions: RequestInit = {
       headers: {
         'Content-Type': 'application/json',
-        ...(token && { Authorization: `Bearer ${token}` }),
+        'Authorization': `Bearer ${authToken}`,
         ...options.headers,
       },
       ...options,
