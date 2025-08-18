@@ -378,10 +378,31 @@ const RollingForecast: React.FC = () => {
               Add New Forecast
             </button>
             <button
-              onClick={loadForecastData}
-              className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
+              onClick={() => setShowReportView(!showReportView)}
+              className="flex items-center gap-2 bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700"
+            >
+              <List className="w-4 h-4" />
+              {showReportView ? 'Table View' : 'Report View'}
+            </button>
+            <button
+              onClick={() => setIsSeasonalGrowthModalOpen(true)}
+              className="flex items-center gap-2 bg-orange-600 text-white px-4 py-2 rounded-lg hover:bg-orange-700"
+            >
+              <Calendar className="w-4 h-4" />
+              Seasonal Growth
+            </button>
+            <button
+              onClick={() => setIsStockManagementModalOpen(true)}
+              className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700"
             >
               <Package className="w-4 h-4" />
+              Stock Management
+            </button>
+            <button
+              onClick={loadForecastData}
+              className="flex items-center gap-2 bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700"
+            >
+              <DownloadIcon className="w-4 h-4" />
               Refresh Data
             </button>
           </div>
@@ -465,61 +486,123 @@ const RollingForecast: React.FC = () => {
           </div>
         )}
 
-        {/* Forecast Table */}
+        {/* Forecast Content - Table or Report View */}
         {filteredData.length > 0 && (
-          <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="text-left p-4 font-semibold text-gray-900">Customer</th>
-                    <th className="text-left p-4 font-semibold text-gray-900">Item</th>
-                    <th className="text-left p-4 font-semibold text-gray-900">Category</th>
-                    <th className="text-left p-4 font-semibold text-gray-900">Brand</th>
-                    <th className="text-right p-4 font-semibold text-gray-900">Rate</th>
-                    <th className="text-right p-4 font-semibold text-gray-900">Stock</th>
-                    <th className="text-center p-4 font-semibold text-gray-900">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredData.map((item) => (
-                    <tr key={item.id} className="border-t hover:bg-gray-50">
-                      <td className="p-4 text-gray-900">{item.customer}</td>
-                      <td className="p-4 text-gray-900">{item.item}</td>
-                      <td className="p-4 text-gray-900">{item.category}</td>
-                      <td className="p-4 text-gray-900">{item.brand}</td>
-                      <td className="p-4 text-right text-gray-900">
-                        <input
-                          type="number"
-                          value={item.rate || 0}
-                          onChange={(e) => handleCellEdit(item.id, 'rate', parseFloat(e.target.value) || 0)}
-                          className="w-20 text-right border rounded px-2 py-1"
-                        />
-                      </td>
-                      <td className="p-4 text-right text-gray-900">
-                        <input
-                          type="number"
-                          value={item.stock || 0}
-                          onChange={(e) => handleCellEdit(item.id, 'stock', parseInt(e.target.value) || 0)}
-                          className="w-20 text-right border rounded px-2 py-1"
-                        />
-                      </td>
-                      <td className="p-4 text-center">
-                        <button
-                          onClick={() => {
-                            setSelectedRowForViewOnly(item);
-                            setIsViewOnlyModalOpen(true);
-                          }}
-                          className="text-blue-600 hover:text-blue-800"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </button>
-                      </td>
+          showReportView ? (
+            <RollingForecastReport
+              data={filteredData}
+              selectedYear={selectedTargetYear}
+              onClose={() => setShowReportView(false)}
+            />
+          ) : (
+            <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="text-left p-4 font-semibold text-gray-900">Customer</th>
+                      <th className="text-left p-4 font-semibold text-gray-900">Item</th>
+                      <th className="text-left p-4 font-semibold text-gray-900">Category</th>
+                      <th className="text-left p-4 font-semibold text-gray-900">Brand</th>
+                      <th className="text-right p-4 font-semibold text-gray-900">Rate</th>
+                      <th className="text-right p-4 font-semibold text-gray-900">Stock</th>
+                      <th className="text-center p-4 font-semibold text-gray-900">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {filteredData.map((item) => (
+                      <tr key={item.id} className="border-t hover:bg-gray-50">
+                        <td className="p-4 text-gray-900">{item.customer}</td>
+                        <td className="p-4 text-gray-900">{item.item}</td>
+                        <td className="p-4 text-gray-900">{item.category}</td>
+                        <td className="p-4 text-gray-900">{item.brand}</td>
+                        <td className="p-4 text-right text-gray-900">
+                          <input
+                            type="number"
+                            value={item.rate || 0}
+                            onChange={(e) => handleCellEdit(item.id, 'rate', parseFloat(e.target.value) || 0)}
+                            className="w-20 text-right border rounded px-2 py-1"
+                          />
+                        </td>
+                        <td className="p-4 text-right text-gray-900">
+                          <input
+                            type="number"
+                            value={item.stock || 0}
+                            onChange={(e) => handleCellEdit(item.id, 'stock', parseInt(e.target.value) || 0)}
+                            className="w-20 text-right border rounded px-2 py-1"
+                          />
+                        </td>
+                        <td className="p-4 text-center">
+                          <div className="flex items-center justify-center gap-2">
+                            <button
+                              onClick={() => {
+                                setSelectedRowForViewOnly(item);
+                                setIsViewOnlyModalOpen(true);
+                              }}
+                              className="text-blue-600 hover:text-blue-800"
+                              title="View Monthly Distribution"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => {
+                                setSelectedCustomerForBreakdown(item.customer);
+                                setIsCustomerForecastModalOpen(true);
+                              }}
+                              className="text-green-600 hover:text-green-800"
+                              title="Customer Forecast Breakdown"
+                            >
+                              <UserPlus className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => {
+                                // Navigate to detailed forecast editing
+                                console.log('Edit forecast for:', item);
+                              }}
+                              className="text-purple-600 hover:text-purple-800"
+                              title="Edit Forecast"
+                            >
+                              <CheckCircle className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
+          )
+        )}
+
+        {/* Submission for Approval Button */}
+        {filteredData.length > 0 && !showReportView && (
+          <div className="mt-6 flex justify-center">
+            <button
+              onClick={async () => {
+                try {
+                  await submitForApproval({
+                    type: 'rolling_forecast',
+                    data: filteredData,
+                    submittedBy: user?.id || 'unknown',
+                    submittedAt: new Date().toISOString()
+                  });
+                  setNotification({
+                    message: 'Rolling forecast submitted for approval successfully!',
+                    type: 'success'
+                  });
+                } catch (error) {
+                  setNotification({
+                    message: 'Failed to submit for approval. Please try again.',
+                    type: 'error'
+                  });
+                }
+              }}
+              className="flex items-center gap-2 bg-green-600 text-white px-6 py-3 rounded-lg hover:bg-green-700"
+            >
+              <Send className="w-5 h-5" />
+              Submit for Approval
+            </button>
           </div>
         )}
 
@@ -532,6 +615,66 @@ const RollingForecast: React.FC = () => {
             type={newAdditionType}
             existingCustomers={getUniqueCustomers()}
             existingItems={getUniqueItems()}
+          />
+        )}
+
+        {isStockManagementModalOpen && (
+          user?.role === 'salesman' ? (
+            <SalesmanStockManagement
+              isOpen={isStockManagementModalOpen}
+              onClose={() => setIsStockManagementModalOpen(false)}
+              itemData={null}
+            />
+          ) : user?.role === 'manager' ? (
+            <ManagerRollingForecastInterface
+              isOpen={isStockManagementModalOpen}
+              onClose={() => setIsStockManagementModalOpen(false)}
+              forecastData={filteredData}
+            />
+          ) : (
+            <ManagerStockManagement
+              isOpen={isStockManagementModalOpen}
+              onClose={() => setIsStockManagementModalOpen(false)}
+              itemData={null}
+            />
+          )
+        )}
+
+        {isSeasonalGrowthModalOpen && (
+          <SeasonalDistributionInfo
+            isOpen={isSeasonalGrowthModalOpen}
+            onClose={() => setIsSeasonalGrowthModalOpen(false)}
+            onApplyDistribution={async (pattern, growthRate) => {
+              try {
+                const updatedItems = filteredData.map(item => {
+                  const baseValue = (item.yearly_budgets && item.yearly_budgets[selectedTargetYear]) || 0;
+                  const newMonthlyData = applySeasonalDistribution(baseValue, pattern, growthRate);
+                  return { ...item, monthly_data: newMonthlyData };
+                });
+
+                // Save updated items
+                for (const item of updatedItems) {
+                  await updateForecastInAPI(item);
+                }
+
+                setNotification({ message: 'Seasonal distribution applied successfully!', type: 'success' });
+                setIsSeasonalGrowthModalOpen(false);
+              } catch (error) {
+                setNotification({ message: 'Failed to apply seasonal distribution.', type: 'error' });
+              }
+            }}
+          />
+        )}
+
+        {isCustomerForecastModalOpen && selectedCustomerForBreakdown && (
+          <CustomerForecastModal
+            isOpen={isCustomerForecastModalOpen}
+            onClose={() => {
+              setIsCustomerForecastModalOpen(false);
+              setSelectedCustomerForBreakdown('');
+            }}
+            customerName={selectedCustomerForBreakdown}
+            forecastData={filteredData.filter(item => item.customer === selectedCustomerForBreakdown)}
           />
         )}
 
